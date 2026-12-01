@@ -1,0 +1,12 @@
+source:
+  path: hdfs:///mtn-debug/staging/debug/DEBUG_CSV/*
+  format: csv
+  options:
+    sep: '|'
+    header: 'false'
+    mode: FAILFAST
+  schema:
+    - name: event_id
+      type: StringType()
+    - name: message
+      type: StringType()

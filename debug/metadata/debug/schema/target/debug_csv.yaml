@@ -1,0 +1,13 @@
+target:
+  namespace: mtn_debug
+  table: events
+  properties:
+    format-version: '2'
+    write.format.default: parquet
+  columns:
+    - name: event_id
+      type: string
+    - name: message
+      type: string
+    - name: source_file
+      type: string
