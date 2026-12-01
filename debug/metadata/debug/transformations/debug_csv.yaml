@@ -1,9 +1,0 @@
-job:
-  app_name: debug-csv
-  log_level: INFO
-  cast_to_target_schema: true
-transformations:
-  - object: Transforms.input_file_name
-    output: source_file
-    output_type: column
-    args: {}

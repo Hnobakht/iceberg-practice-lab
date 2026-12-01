@@ -33,12 +33,12 @@ resolve_ip() {
       return 0
     fi
 
-    log "Waiting for Docker DNS name $name to resolve... attempt $attempt/$max_attempts" >&2
+    log "Waiting for Docker DNS name $name to resolve... attempt $attempt/$max_attempts"
     attempt=$((attempt + 1))
     sleep 2
   done
 
-  log "ERROR: could not resolve $name from the Docker network." >&2
+  log "ERROR: could not resolve $name from the Docker network."
   return 1
 }
 
@@ -178,33 +178,6 @@ apply_manifest_once() {
   write_manifest "$hive_ip" "$nn_ip" "$dn_ip" "$postgres_ip"
   remove_old_externalname_services
   kubectl apply -f "$MANIFEST_PATH"
-  if [ -n "${MTN_DEBUG_GATEWAY:-}" ]; then
-    gateway_ip="$(resolve_ip "$MTN_DEBUG_GATEWAY")"
-    cat <<EOF_GATEWAY | kubectl apply -f -
-apiVersion: v1
-kind: Service
-metadata:
-  name: mtn-gateway
-  namespace: default
-spec:
-  ports:
-    - name: ssh
-      port: 22
-      targetPort: 22
----
-apiVersion: v1
-kind: Endpoints
-metadata:
-  name: mtn-gateway
-  namespace: default
-subsets:
-  - addresses:
-      - ip: ${gateway_ip}
-    ports:
-      - name: ssh
-        port: 22
-EOF_GATEWAY
-  fi
   kubectl get svc,endpoints hive-metastore hdfs-namenode hdfs-datanode postgres
 }
 

@@ -185,7 +185,3 @@ Check if the Spark job successfully wrote data to HDFS:
 ```bash
 docker compose exec hdfs-namenode hdfs dfs -ls -R /warehouse/iceberg
 ```
-
-## MTN ingestion debugging (optional)
-
-See [debug/README.md](debug/README.md) for the KubernetesExecutor-based local environment that runs the existing ingestion repositories from local checkouts, with a dedicated PostgreSQL ledger, SSH/HDFS gateway and Spark 4.1 runtime.
