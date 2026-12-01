@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mtn-airflow-env
+data:
+  AIRFLOW__CORE__EXECUTOR: KubernetesExecutor
+  AIRFLOW__CORE__DAGS_FOLDER: /opt/mtn-debug/dags
+  AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+  AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+  AIRFLOW__CORE__PARALLELISM: "2"
+  AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+  AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/mtn_airflow
+  AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://mtn-airflow-api:8080/execution/
+  AIRFLOW__API_AUTH__JWT_SECRET: local-mtn-debug-jwt-secret-only
+  AIRFLOW__API__SECRET_KEY: local-mtn-debug-api-secret-only
+  AIRFLOW__KUBERNETES_EXECUTOR__NAMESPACE: default
+  AIRFLOW__KUBERNETES_EXECUTOR__IN_CLUSTER: "true"
+  AIRFLOW__KUBERNETES_EXECUTOR__POD_TEMPLATE_FILE: /opt/mtn-debug/worker-pod.yaml
+  AIRFLOW__KUBERNETES_EXECUTOR__DELETE_WORKER_PODS: "true"
+  AIRFLOW__KUBERNETES_EXECUTOR__DELETE_WORKER_PODS_ON_FAILURE: "false"
+  AIRFLOW__KUBERNETES_EXECUTOR__WORKER_CONTAINER_REPOSITORY: docker.io/library/mtn-debug-airflow
+  AIRFLOW__KUBERNETES_EXECUTOR__WORKER_CONTAINER_TAG: local
+  AIRFLOW_VAR_ENVIRONMENT: lab
+  AIRFLOW_VAR_INGESTION_SETTINGS: '{"postgres_conn_id":"ingestion_postgres","max_files":2,"max_bytes":10485760,"min_file_age_seconds":1,"file_glob":"*.csv","self_trigger":false}'
+  AIRFLOW_CONN_INGESTION_POSTGRES: '{"conn_type":"postgres","host":"postgres","port":5432,"login":"airflow","password":"airflow","schema":"mtn_ingestion"}'
+  AIRFLOW_CONN_SSH_SFTP: '{"conn_type":"ssh","host":"mtn-gateway","port":22,"login":"lab","password":"lab","extra":{"no_host_key_check":true}}'
+  AIRFLOW_CONN_SPARK_K8S: '{"conn_type":"spark","host":"k8s://https://kubernetes.default.svc:443","extra":{"deploy-mode":"cluster"}}'

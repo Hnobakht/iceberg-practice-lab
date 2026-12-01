@@ -1,0 +1,27 @@
+# Used with the root docker-compose.yaml; paths are relative to the root.
+services:
+  mtn-gateway:
+    build: ./debug/gateway
+    hostname: mtn-gateway
+    restart: unless-stopped
+    environment:
+      HADOOP_CONF_DIR: /opt/hadoop/etc/hadoop
+    ports:
+      - "127.0.0.1:2222:22"
+    volumes:
+      - mtn-source-files:/mnt/sftp
+      - ./configs/hadoop/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./configs/hadoop/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+    depends_on:
+      hdfs-init:
+        condition: service_completed_successfully
+    networks:
+      - bigdata
+  k3s-init:
+    environment:
+      MTN_DEBUG_GATEWAY: mtn-gateway
+    depends_on:
+      mtn-gateway:
+        condition: service_started
+volumes:
+  mtn-source-files:
