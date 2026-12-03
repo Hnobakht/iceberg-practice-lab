@@ -26,6 +26,36 @@ docker compose -f docker-compose.yaml -f docker-compose.mtn.yaml up -d
 
 The standalone Spark services include `engine/` and `suit/` from the checkout on `PYTHONPATH`. For Spark on K3s, driver and executor pods need their own mount to access the checkout from the node. Before triggering an MTN ingestion DAG locally, configure its Airflow connections and variables, use lab storage endpoints and test data, and configure a compatible Spark image. The MTN development configuration references internal services.
 
+### Debug MTN with VS Code
+
+Open `iceberg-practice-lab.code-workspace` (or the lab root folder) on the machine running Docker and install Microsoft's **Python Debugger** extension (`ms-python.debugpy`). Each F5 profile starts one temporary Compose client with the two existing Compose files and `--no-deps`. The client mounts the extension's debugger read-only and waits for VS Code before executing the first application line. The running services and database are reused.
+
+**Airflow cleanup**
+
+1. In **MTN Airflow**, open [airflow_utils/tasks.py](airflow/mtn-airflow/airflow_utils/tasks.py). Set a breakpoint on `service = IngestionService(spec)` inside `recover_pending_cleanup_task`.
+2. Choose **MTN Airflow cleanup** in **Run and Debug**, press **F5**, and enter an ingestion DAG ID. The default `sample-json` has the cleanup task. Allow time for Airflow to parse the MTN DAG bundle.
+3. Inspect `spec` or use **F11** to step into the service. Continuing the task can remove staging for committed batches and mark them cleaned in the existing PostgreSQL ledger. Choose a lab source whose pending cleanup you intend to process.
+
+In a scheduled run, Celery dispatches the Python operator to a worker. The debug profile runs `airflow tasks test -B mtn-airflow <dag-id> RECOVER_PENDING_CLEANUP` in the Airflow CLI container. Airflow 3.2.2 runs that one operator in-process, with its DAG-supplied arguments and configured connections. The debug client supplies an empty JSON object only if the optional `ingestion_settings` variable is absent, because this checkout's fallback is a string. [Airflow CLI reference](https://airflow.apache.org/docs/apache-airflow/3.2.2/cli-and-env-variables-ref.html#test)
+
+**Spark controller**
+
+1. In **MTN Spark**, open [entrypoint/spark_controller.py](spark/mtn-spark/entrypoint/spark_controller.py). Set a breakpoint on `args = parse_args(argv)` in `main`. There is a second controller under `engine/`. The submitted file is the one under `entrypoint/`.
+2. Choose **MTN Spark driver** and press **F5**. The task runs `spark-submit --master spark://spark-master:7077 --deploy-mode client` and selects the debugger for the driver Python interpreter. The existing Spark worker executes the distributed work.
+3. Set another breakpoint on `receipt = IngestionService(spark, config).run(` and press **F5** to continue. At that line, evaluate `spark.sparkContext.master` in the Debug Console or press **F11** to follow ingestion. Continuing to completion reads Spark's bundled two-row CSV and appends to the dedicated Iceberg table `hms.mtn_debug.people`. Each completed run adds the two sample rows again.
+
+To use your own lab input, add controller arguments after `"spark"` in the **Submit MTN Spark driver** task in [.vscode/tasks.json](.vscode/tasks.json). Pass `--dag-config`, `--source-config` and `--target-config` as separate flags, each followed by one JSON string. The Airflow factory serializes the three metadata YAMLs the same way. Choose a source path reachable by the worker and a test target table.
+
+**When the issue only occurs in an Airflow-submitted Spark job**
+
+After cleanup, the DAG stages a batch in HDFS. `LOAD_TO_ICEBERG` reads its batch ID from XCom and submits the persisted arguments, including the batch and receipt paths, in Kubernetes **cluster** mode. In that deployment, `main` executes in the *driver pod*. The F5 example exercises the controller and Iceberg ingestion independently of that batch handoff. [Spark deployment modes](https://spark.apache.org/docs/3.5.8/submitting-applications.html)
+
+For a cluster-only issue, use a lab submission with a debug-enabled driver image and the matching controller revision. The checkout already includes `engine/debug_utils.py`. Enable its commented call in the debug copy of the entrypoint, make `debugpy` and `debug_utils` importable in the driver, and set `spark.kubernetes.driverEnv.DEBUGPY_ENABLE=1` for that submission. The helper waits on port 5678. The DAG defaults to an HDFS entrypoint, so edits to a local file alone won't reach the pod. A driver using the checkout on the K3s node needs an explicit pod volume mount.
+
+Once the driver log reports it is waiting, run `kubectl -n <namespace> port-forward pod/<driver-pod> 5679:5678` on the VS Code host with its K3s context. Use a copy of the Spark attach profile with the `preLaunchTask` removed. Map the local entrypoint directory to the directory containing the controller in the pod (Spark can localize HDFS files). This connects directly to that DAG run's driver.
+
+The task terminal shows startup and application logs. If you disconnect while paused, the process can continue. To abort before a cleanup or write, stop just the temporary client **while still paused** with `docker stop mtn-debug-airflow` or `docker stop mtn-debug-driver`. Each client is removed on exit. The host attach ports are loopback-only, 5678 for Airflow and 5679 for Spark.
+
 ## 1. Config it
 
 Before starting, you need to configure your environment. We provide two sample files based on your machine's RAM capacity:

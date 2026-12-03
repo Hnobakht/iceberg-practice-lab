@@ -1,0 +1,39 @@
+{
+  "version": "2.0.0",
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": { "VSCODE_DEBUG_LIBS": "${extensionInstallFolder:ms-python.debugpy}/bundled/libs" }
+  },
+  "problemMatcher": {
+    "pattern": {
+      "regexp": "^  File \"(.+)\", line (\\d+), in (.+)$",
+      "file": 1,
+      "line": 2,
+      "message": 3
+    },
+    "background": {
+      "activeOnStart": true,
+      "beginsPattern": "^Starting MTN debugger",
+      "endsPattern": "^MTN debugger ready"
+    }
+  },
+  "tasks": [
+    {
+      "label": "Start MTN cleanup task",
+      "type": "process",
+      "command": "bash",
+      "isBackground": true,
+      "args": [".vscode/start-debug.sh", "airflow", "${input:mtnDag}"]
+    },
+    {
+      "label": "Submit MTN Spark driver",
+      "type": "process",
+      "command": "bash",
+      "isBackground": true,
+      "args": [".vscode/start-debug.sh", "spark"]
+    }
+  ],
+  "inputs": [
+    { "id": "mtnDag", "type": "promptString", "description": "MTN ingestion DAG ID", "default": "sample-json" }
+  ]
+}

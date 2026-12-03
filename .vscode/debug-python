@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Run the script selected by Airflow CLI or spark-submit under VS Code."""
+
+import os
+import runpy
+import sys
+
+sys.path.insert(0, "/opt/vscode-debugger")
+import debugpy
+
+debugpy.configure(subProcess=False)
+debugpy.listen(("0.0.0.0", 5678))
+print("MTN debugger ready", flush=True)
+debugpy.wait_for_client()
+
+sys.argv = sys.argv[1:]
+sys.path[0] = os.path.dirname(os.path.abspath(sys.argv[0]))
+if os.path.basename(sys.argv[0]) == "airflow":
+    from airflow.models import Variable
+
+    # The MTN task expects a dict, but its default for an absent variable is a string.
+    if Variable.get("ingestion_settings", default_var=None) is None:
+        os.environ["AIRFLOW_VAR_INGESTION_SETTINGS"] = "{}"
+
+runpy.run_path(sys.argv[0], run_name="__main__")

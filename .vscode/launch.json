@@ -1,0 +1,25 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "MTN Airflow cleanup",
+      "type": "debugpy",
+      "request": "attach",
+      "preLaunchTask": "Start MTN cleanup task",
+      "connect": { "host": "127.0.0.1", "port": 5678 },
+      "pathMappings": [
+        { "localRoot": "${workspaceFolder}/airflow/mtn-airflow", "remoteRoot": "/opt/mtn-airflow" }
+      ]
+    },
+    {
+      "name": "MTN Spark driver",
+      "type": "debugpy",
+      "request": "attach",
+      "preLaunchTask": "Submit MTN Spark driver",
+      "connect": { "host": "127.0.0.1", "port": 5679 },
+      "pathMappings": [
+        { "localRoot": "${workspaceFolder}/spark/mtn-spark", "remoteRoot": "/opt/mtn-spark" }
+      ]
+    }
+  ]
+}
