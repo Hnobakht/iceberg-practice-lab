@@ -13,7 +13,7 @@ docker build --target airflow --build-context "airflow_src=$airflow_src" \
 docker build --target spark --build-context "airflow_src=$airflow_src" \
   --build-context "spark_src=$spark_src" -t mtn-debug-spark:local debug
 
-compose up -d --wait postgres hdfs-namenode hdfs-datanode hdfs-init \
+compose up -d --wait --build postgres hdfs-namenode hdfs-datanode hdfs-init \
   postgres-driver-downloader hive-metastore k3s k3s-init mtn-gateway
 
 # Dedicated local DBs; apply the actual upstream migration on every launch.
@@ -40,6 +40,10 @@ compose exec -T hdfs-namenode hdfs dfs -mkdir -p /mtn-debug/staging
 docker save mtn-debug-airflow:local mtn-debug-spark:local | compose exec -T k3s ctr images import -
 kube apply -f - < debug/airflow-rbac.yaml
 kube apply -f - < debug/airflow-env.yaml
+if ! kube get secret mtn-airflow-fernet --ignore-not-found -o name | grep -q .; then
+  head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '\n' \
+    | kube create secret generic mtn-airflow-fernet --from-file=AIRFLOW__CORE__FERNET_KEY=/dev/stdin
+fi
 
 # Stop old lab control-plane deployments before migration. Do not run this
 # script while any ingestion task/driver is still active.
@@ -63,11 +67,13 @@ spec:
           envFrom:
             - configMapRef:
                 name: mtn-airflow-env
+            - secretRef:
+                name: mtn-airflow-fernet
           command: ["/bin/bash", "-ec"]
           args:
             - |
               airflow db migrate
-              if ! airflow users list --output json | python -c 'import json,sys; sys.exit(not any(u["username"] == "airflow" for u in json.load(sys.stdin)))'; then
+              if ! AIRFLOW__LOGGING__LOGGING_LEVEL=ERROR airflow users list --output json | python -c 'import json,sys; sys.exit(not any(u["username"] == "airflow" for u in json.load(sys.stdin)))'; then
                 airflow users create --username airflow --password airflow --firstname Lab --lastname Admin --role Admin --email lab@example.invalid
               fi
               if ! airflow variables get ingestion_cutover_DEBUG_CSV >/dev/null 2>&1; then
@@ -104,6 +110,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: mtn-airflow-env
+            - secretRef:
+                name: mtn-airflow-fernet
           volumeMounts:
             - name: logs
               mountPath: /opt/airflow/logs

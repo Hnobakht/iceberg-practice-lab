@@ -6,6 +6,15 @@ from airflow.models import Variable
 from airflow_utils import create_file_to_iceberg_dag
 
 
+def wait_for_task_debugger(context):
+    """Pause the selected lab task before invoking its operator."""
+    import debugpy
+
+    debugpy.listen(("0.0.0.0", 5678))
+    print(f"Waiting for IDE debugger on port 5678 in {context['ti'].task_id}", flush=True)
+    debugpy.wait_for_client()
+
+
 dag = create_file_to_iceberg_dag(
     source_name="DEBUG_CSV",
     name="debug-csv",
@@ -53,3 +62,7 @@ local_conf = {
 spark_task = dag.get_task("LOAD_TO_ICEBERG")
 spark_task.conf = local_conf
 spark_task._conf = local_conf
+
+debug_task_id = Variable.get("mtn_airflow_debug_task", default_var="")
+if debug_task_id in dag.task_dict:
+    dag.get_task(debug_task_id)._pre_execute_hook = wait_for_task_debugger

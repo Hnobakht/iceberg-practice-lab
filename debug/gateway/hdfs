@@ -1,0 +1,5 @@
+#!/bin/sh
+# Non-interactive SSH sessions start with the system PATH and no JAVA_HOME.
+export JAVA_HOME=/opt/java/openjdk
+export HADOOP_CONF_DIR=/opt/hadoop/etc/hadoop
+exec /opt/hadoop/bin/hdfs "$@"

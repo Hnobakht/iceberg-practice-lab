@@ -15,6 +15,8 @@ spec:
       envFrom:
         - configMapRef:
             name: mtn-airflow-env
+        - secretRef:
+            name: mtn-airflow-fernet
       securityContext:
         capabilities:
           add: ["SYS_PTRACE"]

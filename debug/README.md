@@ -76,14 +76,13 @@ Attach your IDE's debugpy client to localhost:5678; map your local mtn-spark/eng
 
 ### Airflow task breakpoints
 
-The task image includes debugpy and gdb. For a running worker, identify its Python task-runner PID using `kubectl exec <worker-pod> -- ps -ef`. Attach inside that pod (only while the Python process is still alive):
+Set the Airflow Variable `mtn_airflow_debug_task` to the exact task ID, such as `LOAD_TO_HDFS.DISCOVER_FILES` or `LOAD_TO_ICEBERG`. Trigger `DEBUG_CSV` and find the worker pod with `kubectl get pods -w`. The selected task waits for a debugger before running its operator. When the task logs say `Waiting for IDE debugger on port 5678`, forward the port:
 
 ```bash
-kubectl exec <worker-pod> -- python -m debugpy --listen 0.0.0.0:5678 --pid <python-pid>
-kubectl port-forward pod/<worker-pod> 5678:5678
+kubectl port-forward pod/<worker-pod> 5679:5678
 ```
 
-Use a second terminal for port-forwarding; IDE path mapping is local mtn-airflow to /opt/mtn-airflow. PID attachment depends on the host's ptrace restrictions and timing; short tasks may exit before attachment. Task logs also persist in the single K3s node at /var/lib/mtn-debug/logs. Rebuild with start.sh after local code edits, only with no active tasks or drivers. Never commit upstream source or credentials to the public lab.
+Attach your IDE to localhost:5679 and map your local mtn-airflow checkout to `/opt/mtn-airflow`. Clear `mtn_airflow_debug_task` after debugging. Task logs also persist on the K3s node at `/var/lib/mtn-debug/logs`. Rebuild with `start.sh` after local code edits, with no active tasks or drivers. Never commit upstream source or credentials to the public lab.
 
 ## Recovery caveat
 
