@@ -17,7 +17,8 @@ x-mtn-airflow: &mtn-airflow
 
 x-mtn-spark-mount: &mtn-spark-mount
   volumes:
-    - type: bind
+    - &mtn-spark-checkout
+      type: bind
       source: ./spark/mtn-spark
       target: /opt/mtn-spark
       read_only: true
@@ -38,4 +39,7 @@ services:
   airflow-cli: *mtn-airflow
   spark-master: *mtn-spark
   spark-worker: *mtn-spark
-  k3s: *mtn-spark-mount
+  k3s:
+    volumes:
+      - *mtn-spark-checkout
+      - ./custom_ignore/k3s-images:/var/lib/rancher/k3s/agent/images:ro

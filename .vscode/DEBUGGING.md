@@ -51,22 +51,65 @@ To supply different data, add arguments after `"spark"` in **Submit MTN Spark dr
 
 ## 4. Prepare to observe or debug a Kubernetes driver
 
-**Check whether K3s can start pods.** When this guide was prepared, the node was Ready but every system pod was stuck in `ContainerCreating`. The CoreDNS event was `FailedCreatePodSandBox`: the registry returned HTTP 403 for `rancher/mirrored-pause:3.6`. That image was also absent from the host Docker cache. K3s needs it to create a pod sandbox before it can start the application container. Recheck the current events first.
+### Cache the lab images once on the Docker host
+
+Host Docker runs the Compose services. Inside the K3s container, containerd runs the Kubernetes pods and has a separate image store. `docker compose down -v` removes the named `k3s-data` volume, including containerd's cache. It also deletes the lab's PostgreSQL and HDFS named volumes, so Airflow connections, ledger data and test files may need restoring after an intentional reset. Plain `down` preserves those volumes.
+
+For the two-file Compose workflow, the MTN overlay mounts the host directory `custom_ignore/k3s-images/` at `/var/lib/rancher/k3s/agent/images`. K3s imports the tar archives from there during startup, before starting workloads. The host directory survives a volume reset. Prepare it **before** the next reset. This K3s release reads the local archive on startup, which adds some startup time. [K3s air-gap image imports](https://docs.k3s.io/installation/airgap)
+
+**1. Populate host Docker while online.** Run these Bash blocks from the lab root. The list covers the v1.31.2-k3s1 lab with Traefik and ServiceLB disabled. It includes the pod sandbox, DNS, metrics, storage provisioner and its on-demand BusyBox helper, plus the driver/executor image for the public Spark 3.5.8 DAGs. The outer `rancher/k3s:v1.31.2-k3s1` image and the Airflow, Hive and PostgreSQL images belong to host Docker.
 
 ```bash
-k get events -n kube-system --field-selector reason=FailedCreatePodSandBox
-k describe pod -n kube-system -l k8s-app=kube-dns
-k get deploy -n kube-system coredns -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+platform=linux/amd64  # architecture of this lab node
+lab_images=(
+  rancher/mirrored-pause:3.6
+  rancher/mirrored-coredns-coredns:1.11.3
+  rancher/mirrored-metrics-server:v0.7.2
+  rancher/local-path-provisioner:v0.0.30
+  rancher/mirrored-library-busybox:1.36.1
+  spark:3.5.8-scala2.12-java17-python3-ubuntu
+)
+for image in "${lab_images[@]}"; do
+  docker image inspect "$image" >/dev/null 2>&1 || docker pull --platform "$platform" "$image" || break
+done
 ```
 
-If you see the same 403, restore registry access for K3s or obtain the matching K3s v1.31.2+k3s1 air-gap image archive for the node architecture from your trusted image source. Importing that archive into the existing node also supplies CoreDNS and other system images. An existing Spark image alone cannot resolve this error. After the images become available, kubelet retries automatically.
+**2. Save the startup archive once.** Export the six exact tags from host Docker. Publishing the finished tar with `mv` keeps a partial export out of the K3s import directory. Repeat this step when the lab image versions change.
 
 ```bash
-# For an uncompressed, matching image tar already on the Docker host:
-read -erp 'Path to K3s system image tar: ' system_images
-dc exec -T k3s ctr -n k8s.io images import - < "$system_images"
-k rollout status -n kube-system deployment/coredns --timeout=120s
+mkdir -p custom_ignore/k3s-images
+docker image save --platform "$platform" -o custom_ignore/lab.tar.tmp "${lab_images[@]}" &&
+  mv custom_ignore/lab.tar.tmp custom_ignore/k3s-images/lab.tar
 ```
+
+**3. Start with the two Compose files after a reset.** With the archive in place, the usual command automatically restores the images into the new K3s node. Check for the tags and wait for CoreDNS before triggering a DAG. The `dc` and `k` functions are defined in step 1 of this guide.
+
+```bash
+docker compose -f docker-compose.yaml -f docker-compose.mtn.yaml up -d
+dc exec -T k3s ctr -n k8s.io images ls -q
+k rollout status -n kube-system deployment/coredns --timeout=180s
+k get pods -n kube-system
+```
+
+**To import immediately into an already running node**, use the same host archive as standard input. This also works with a node created before the archive mount was added. Kubelet retries pending pods automatically.
+
+```bash
+dc exec -T k3s ctr -n k8s.io images import - < custom_ignore/k3s-images/lab.tar
+```
+
+**For an MTN DAG with a different image**, check its effective `spark.kubernetes.container.image` and any driver/executor image overrides. The ingestion factory currently names the private Harbor image below. Once Harbor DNS and credentials are available, cache it under the exact reference used in the pod spec. This example adds a second archive alongside the public lab images.
+
+```bash
+mtn_image=devops-harbor.mtnirancell.ir/bigdata_edl/apache/spark-custom-4.1-json:latest
+docker pull --platform linux/amd64 "$mtn_image" &&
+  docker image save --platform linux/amd64 -o custom_ignore/mtn.tar.tmp "$mtn_image" &&
+  mv custom_ignore/mtn.tar.tmp custom_ignore/k3s-images/mtn.tar &&
+  dc exec -T k3s ctr -n k8s.io images import - < custom_ignore/k3s-images/mtn.tar
+```
+
+Use the same procedure for a lab-built image, starting at `docker image save` and using its local tag. Configure the DAG to use that exact compatible image. Set `spark.kubernetes.container.image.pullPolicy` to `IfNotPresent` to use the cached image or `Never` to require it. Some MTN tools and maintenance DAGs specify `Always`, which contacts the registry even when layers are cached. Refresh the archive explicitly when a mutable tag changes.
+
+If a pod stalls, run `k describe pod -n <namespace> <pod>`. A `FailedCreatePodSandBox` event mentioning `mirrored-pause` points to the sandbox image. An `ImagePullBackOff` for the application points to its exact image reference, platform or pull policy. Compare the name to `dc exec -T k3s crictl images`.
 
 Check the namespace, the driver's ability to create executors, and the Kubernetes endpoints that route to Compose. The lab creates service account `spark` in `default`. If following an existing deployment, use its namespace and account in the permission check.
 
@@ -122,13 +165,10 @@ k get pods -A -l 'spark-role in (driver,executor)' -L spark-role,spark-app-selec
 
 Use this for a repeatable cluster breakpoint independent of Airflow batch preparation. It uses the lab's Spark 3.5.8 image, matching submission binary and Iceberg JAR, standalone example CSV, and a separate target `hms.mtn_debug.people_k3s`. A successful run appends two rows.
 
-In the **staging terminal**, confirm the image is available to K3s. The node uses containerd and has its own image cache. If a registry pull is unavailable, import the existing Docker image once.
+In the **staging terminal**, select the lab Spark image imported in step 4.
 
 ```bash
 image=spark:3.5.8-scala2.12-java17-python3-ubuntu
-dc exec -T k3s ctr -n k8s.io images ls -q
-# Only if the image is missing and you want to reuse the local Docker image:
-docker image save "$image" | dc exec -T k3s ctr -n k8s.io images import -
 ```
 
 Run the submission below. The submitter uses the running lab's kubeconfig volume and Spark defaults for Hive/HDFS. The volume settings give the driver and executors the MTN modules and Iceberg JAR at matching paths. Only the driver mounts the debugger. Keep this terminal open while `spark-submit` follows the application.
