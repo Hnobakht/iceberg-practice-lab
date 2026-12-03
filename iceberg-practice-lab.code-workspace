@@ -1,0 +1,7 @@
+{
+  "folders": [
+    { "name": "Iceberg Practice Lab", "path": "." },
+    { "name": "MTN Airflow", "path": "airflow/mtn-airflow" },
+    { "name": "MTN Spark", "path": "spark/mtn-spark" }
+  ]
+}

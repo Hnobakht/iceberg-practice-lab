@@ -4,6 +4,28 @@ This repository provides a local infrastructure to develop and practice ETL on a
 
 This is a teaching and practice lab designed to give you hands-on experience with modern data engineering tools.
 
+## MTN development workspace
+
+From the lab root, initialize the submodules and switch each one to its feature branch before editing. The submodule URLs use GitHub SSH.
+
+```bash
+git submodule update --init --recursive
+git -C airflow/mtn-airflow switch feature/ingestion-idempotency-taskflow
+git -C spark/mtn-spark switch feature/ingestion-idempotency-taskflow
+code iceberg-practice-lab.code-workspace
+```
+
+In VS Code, select the repo you want to work on in **Source Control → Repositories**. Commit and push changes from that repo. To share the new commit pair with other lab users, commit the updated submodule pointers in the lab after pushing the submodule commits.
+
+Use the MTN Compose file alongside the base file to load the MTN DAGs in a separate Airflow bundle and expose the Spark checkout at `/opt/mtn-spark` in the Spark services and the K3s node.
+
+```bash
+docker compose -f docker-compose.yaml -f docker-compose.mtn.yaml config --quiet
+docker compose -f docker-compose.yaml -f docker-compose.mtn.yaml up -d
+```
+
+The standalone Spark services include `engine/` and `suit/` from the checkout on `PYTHONPATH`. For Spark on K3s, driver and executor pods need their own mount to access the checkout from the node. Before triggering an MTN ingestion DAG locally, configure its Airflow connections and variables, use lab storage endpoints and test data, and configure a compatible Spark image. The MTN development configuration references internal services.
+
 ## 1. Config it
 
 Before starting, you need to configure your environment. We provide two sample files based on your machine's RAM capacity:

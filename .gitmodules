@@ -1,0 +1,8 @@
+[submodule "airflow/mtn-airflow"]
+	path = airflow/mtn-airflow
+	url = git@github.com:Hnobakht/mtn-airflow.git
+	branch = feature/ingestion-idempotency-taskflow
+[submodule "spark/mtn-spark"]
+	path = spark/mtn-spark
+	url = git@github.com:Hnobakht/mtn-spark.git
+	branch = feature/ingestion-idempotency-taskflow

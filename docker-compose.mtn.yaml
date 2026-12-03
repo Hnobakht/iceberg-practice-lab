@@ -1,0 +1,41 @@
+x-mtn-airflow: &mtn-airflow
+  environment:
+    PYTHONPATH: /opt/mtn-airflow
+    AIRFLOW_VAR_ENVIRONMENT: develop
+    AIRFLOW__DAG_PROCESSOR__DAG_BUNDLE_CONFIG_LIST: >-
+      [
+        {"name": "dags-folder", "classpath": "airflow.dag_processing.bundles.local.LocalDagBundle", "kwargs": {}},
+        {"name": "mtn-airflow", "classpath": "airflow.dag_processing.bundles.local.LocalDagBundle", "kwargs": {"path": "/opt/mtn-airflow/dags"}}
+      ]
+  volumes:
+    - type: bind
+      source: ./airflow/mtn-airflow
+      target: /opt/mtn-airflow
+      read_only: true
+      bind:
+        create_host_path: false
+
+x-mtn-spark-mount: &mtn-spark-mount
+  volumes:
+    - type: bind
+      source: ./spark/mtn-spark
+      target: /opt/mtn-spark
+      read_only: true
+      bind:
+        create_host_path: false
+
+x-mtn-spark: &mtn-spark
+  <<: *mtn-spark-mount
+  environment:
+    PYTHONPATH: /opt/mtn-spark/engine:/opt/mtn-spark/suit
+
+services:
+  airflow-apiserver: *mtn-airflow
+  airflow-scheduler: *mtn-airflow
+  airflow-dag-processor: *mtn-airflow
+  airflow-worker: *mtn-airflow
+  airflow-triggerer: *mtn-airflow
+  airflow-cli: *mtn-airflow
+  spark-master: *mtn-spark
+  spark-worker: *mtn-spark
+  k3s: *mtn-spark-mount
