@@ -33,10 +33,10 @@ Open `iceberg-practice-lab.code-workspace` (or the lab root folder) on the machi
 **Airflow cleanup**
 
 1. In **MTN Airflow**, open [airflow_utils/tasks.py](airflow/mtn-airflow/airflow_utils/tasks.py). Set a breakpoint on `service = IngestionService(spec)` inside `recover_pending_cleanup_task`.
-2. Choose **MTN Airflow cleanup** in **Run and Debug**, press **F5**, and enter an ingestion DAG ID. The default `sample-json` has the cleanup task. Allow time for Airflow to parse the MTN DAG bundle.
+2. Choose **MTN Airflow task** in **Run and Debug**, press **F5**, and enter the DAG ID followed by the task ID. Accept `sample-json` and `RECOVER_PENDING_CLEANUP` for this example. For a grouped task, enter its full ID, such as `LOAD_TO_HDFS.PREPARE_BATCH`. Allow time for Airflow to parse the MTN DAG bundle.
 3. Inspect `spec` or use **F11** to step into the service. Continuing the task can remove staging for committed batches and mark them cleaned in the existing PostgreSQL ledger. Choose a lab source whose pending cleanup you intend to process.
 
-In a scheduled run, Celery dispatches the Python operator to a worker. The debug profile runs `airflow tasks test -B mtn-airflow <dag-id> RECOVER_PENDING_CLEANUP` in the Airflow CLI container. Airflow 3.2.2 runs that one operator in-process, with its DAG-supplied arguments and configured connections. The debug client supplies an empty JSON object only if the optional `ingestion_settings` variable is absent, because this checkout's fallback is a string. [Airflow CLI reference](https://airflow.apache.org/docs/apache-airflow/3.2.2/cli-and-env-variables-ref.html#test)
+In a scheduled run, Celery dispatches the Python operator to a worker. The debug profile runs `airflow tasks test -B mtn-airflow <dag-id> <task-id>` in the Airflow CLI container. Airflow 3.2.2 runs that one operator in-process, with its DAG-supplied arguments and configured connections. The debug client supplies an empty JSON object only if the optional `ingestion_settings` variable is absent, because this checkout's fallback is a string. [Airflow CLI reference](https://airflow.apache.org/docs/apache-airflow/3.2.2/cli-and-env-variables-ref.html#test)
 
 **Spark controller**
 

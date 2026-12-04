@@ -4,7 +4,7 @@ Choose the process that owns the breakpoint. The first two workflows work with t
 
 | What you want to inspect | Start here | Where to watch |
 |---|---|---|
-| A Python task, its arguments, or its PostgreSQL ledger calls | Step 2, **MTN Airflow cleanup** | VS Code and the Airflow CLI task terminal |
+| A Python task, its arguments, or its PostgreSQL ledger calls | Step 2, **MTN Airflow task** | VS Code and the Airflow CLI task terminal |
 | The Spark controller, transformations, or Iceberg write on the running standalone cluster | Step 3, **MTN Spark driver** | VS Code and the standalone Spark master UI |
 | The same controller inside a K3s driver pod | Steps 4–8, direct lab submission | Airflow scheduler's `kubectl`, driver and executor logs, Spark application UI |
 | A specific Airflow run, its HDFS batch, and the Spark job that consumes it | Steps 4–8, Airflow submission | Airflow Grid and task logs, then the pods belonging to that application |
@@ -30,9 +30,9 @@ For the K3s workflows, also look for CoreDNS `1/1 Running`. If it is still `Cont
 ## 2. Break inside an Airflow task
 
 1. Open **MTN Airflow → airflow_utils → tasks.py**. Set a breakpoint on `service = IngestionService(spec)` inside `recover_pending_cleanup_task`. [Task source](../airflow/mtn-airflow/airflow_utils/tasks.py)
-2. Select **Run and Debug → MTN Airflow cleanup**, press **F5**, and accept `sample-json` or enter another ingestion DAG ID. The client runs `airflow tasks test -B mtn-airflow <dag-id> RECOVER_PENDING_CLEANUP`. Allow time for bundle parsing. VS Code attaches on localhost port 5678.
+2. Select **Run and Debug → MTN Airflow task**, press **F5**, and enter the DAG ID followed by the task ID. For this breakpoint, accept `sample-json` and `RECOVER_PENDING_CLEANUP`. The client runs `airflow tasks test -B mtn-airflow <dag-id> <task-id>`. Allow time for bundle parsing. VS Code attaches on localhost port 5678.
 3. Inspect `spec` in **Variables**. Use **F10** to step over service construction or **F11** at `service.recover_pending_cleanup()` to follow the ledger lookup. If the ledger returns zero batches, the loop body is skipped. Continuing with pending committed batches can remove their HDFS staging and update PostgreSQL.
-4. To debug a different callable, list its exact task ID, then change the final task ID in the Airflow branch of [start-debug.sh](start-debug.sh). The F5 prompt selects the DAG. Tasks such as `LOAD_TO_ICEBERG` require an upstream batch ID in XCom and a matching ledger state. Follow a full lab DAG run in step 5 for those dependencies.
+4. To debug a different callable, list the DAG’s tasks with the command below and enter the fully qualified ID at the task prompt (for example, `LOAD_TO_HDFS.PREPARE_BATCH`). Set a breakpoint inside that callable. Tasks such as `LOAD_TO_ICEBERG` require an upstream batch ID in XCom and a matching ledger state. Follow a full lab DAG run in step 5 for those dependencies.
 
 ```bash
 dc exec -T airflow-worker airflow tasks list -B mtn-airflow sample-json

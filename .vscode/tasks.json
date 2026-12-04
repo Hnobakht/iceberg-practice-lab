@@ -19,11 +19,11 @@
   },
   "tasks": [
     {
-      "label": "Start MTN cleanup task",
+      "label": "Start MTN Airflow task",
       "type": "process",
       "command": "bash",
       "isBackground": true,
-      "args": [".vscode/start-debug.sh", "airflow", "${input:mtnDag}"]
+      "args": [".vscode/start-debug.sh", "airflow", "${input:mtnDag}", "${input:mtnTask}"]
     },
     {
       "label": "Submit MTN Spark driver",
@@ -34,6 +34,7 @@
     }
   ],
   "inputs": [
-    { "id": "mtnDag", "type": "promptString", "description": "MTN ingestion DAG ID", "default": "sample-json" }
+    { "id": "mtnDag", "type": "promptString", "description": "MTN ingestion DAG ID", "default": "sample-json" },
+    { "id": "mtnTask", "type": "promptString", "description": "Airflow task ID (include the task group if applicable)", "default": "RECOVER_PENDING_CLEANUP" }
   ]
 }

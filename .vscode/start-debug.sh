@@ -7,9 +7,11 @@ run=(docker compose -f docker-compose.yaml -f docker-compose.mtn.yaml run --rm -
 echo "Starting MTN debugger for $1"
 case "$1" in
   airflow)
+    dag_id=${2:?DAG ID required}
+    task_id=${3:?Task ID required}
     exec "${run[@]}" -p 127.0.0.1:5678:5678 --name mtn-debug-airflow \
       airflow-cli python -Xfrozen_modules=off /opt/debug-python /home/airflow/.local/bin/airflow \
-      tasks test -B mtn-airflow "$2" RECOVER_PENDING_CLEANUP
+      tasks test -B mtn-airflow "$dag_id" "$task_id"
     ;;
   spark)
     shift

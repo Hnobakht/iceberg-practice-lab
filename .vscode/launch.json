@@ -2,10 +2,10 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "MTN Airflow cleanup",
+      "name": "MTN Airflow task",
       "type": "debugpy",
       "request": "attach",
-      "preLaunchTask": "Start MTN cleanup task",
+      "preLaunchTask": "Start MTN Airflow task",
       "connect": { "host": "127.0.0.1", "port": 5678 },
       "pathMappings": [
         { "localRoot": "${workspaceFolder}/airflow/mtn-airflow", "remoteRoot": "/opt/mtn-airflow" }
