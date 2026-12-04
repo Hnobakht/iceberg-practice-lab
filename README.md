@@ -43,6 +43,10 @@ In Airflow **Admin → Connections**, create or update `ssh_sftp`. Select type *
 
 Open `iceberg-practice-lab.code-workspace` (or the lab root folder) on the machine running Docker and install Microsoft's **Python Debugger** extension (`ms-python.debugpy`). Each F5 profile starts one temporary Compose client with the two existing Compose files and `--no-deps`. The client mounts the extension's debugger read-only and waits for VS Code before executing the first application line. The running services and database are reused.
 
+**Debug an entire ingestion DAG and its K3s Spark driver**
+
+Set breakpoints in the Airflow tasks or submit operator and in `spark/mtn-spark/entrypoint/spark_controller.py`. Choose **MTN DAG + Spark**, press **F5**, and enter the DAG ID. Continue past `submit_batch()` to let the operator submit its real batch. VS Code attaches to that driver's Python process automatically. When the driver finishes, debugging continues in downstream Airflow tasks. Use eligible lab input and an intended Iceberg target. [Full workflow and K3s inspection commands](.vscode/DEBUGGING.md#one-f5-for-the-dag-and-driver)
+
 **Airflow cleanup**
 
 1. In **MTN Airflow**, open [airflow_utils/tasks.py](airflow/mtn-airflow/airflow_utils/tasks.py). Set a breakpoint on `service = IngestionService(spec)` inside `recover_pending_cleanup_task`.
@@ -59,15 +63,7 @@ In a scheduled run, Celery dispatches the Python operator to a worker. The debug
 
 To use your own lab input, add controller arguments after `"spark"` in the **Submit MTN Spark driver** task in [.vscode/tasks.json](.vscode/tasks.json). Pass `--dag-config`, `--source-config` and `--target-config` as separate flags, each followed by one JSON string. The Airflow factory serializes the three metadata YAMLs the same way. Choose a source path reachable by the worker and a test target table.
 
-**When the issue only occurs in an Airflow-submitted Spark job**
-
-After cleanup, the DAG stages a batch in HDFS. `LOAD_TO_ICEBERG` reads its batch ID from XCom and submits the persisted arguments, including the batch and receipt paths, in Kubernetes **cluster** mode. In that deployment, `main` executes in the *driver pod*. The F5 example exercises the controller and Iceberg ingestion independently of that batch handoff. [Spark deployment modes](https://spark.apache.org/docs/3.5.8/submitting-applications.html)
-
-For a cluster-only issue, use a lab submission with a debug-enabled driver image and the matching controller revision. The checkout already includes `engine/debug_utils.py`. Enable its commented call in the debug copy of the entrypoint, make `debugpy` and `debug_utils` importable in the driver, and set `spark.kubernetes.driverEnv.DEBUGPY_ENABLE=1` for that submission. The helper waits on port 5678. The DAG defaults to an HDFS entrypoint, so edits to a local file alone won't reach the pod. A driver using the checkout on the K3s node needs an explicit pod volume mount.
-
-Once the driver log reports it is waiting, run `kubectl -n <namespace> port-forward pod/<driver-pod> 5679:5678` on the VS Code host with its K3s context. Use a copy of the Spark attach profile with the `preLaunchTask` removed. Map the local entrypoint directory to the directory containing the controller in the pod (Spark can localize HDFS files). This connects directly to that DAG run's driver.
-
-The task terminal shows startup and application logs. If you disconnect while paused, the process can continue. To abort before a cleanup or write, stop just the temporary client **while still paused** with `docker stop mtn-debug-airflow` or `docker stop mtn-debug-driver`. Each client is removed on exit. The host attach ports are loopback-only, 5678 for Airflow and 5679 for Spark.
+The task terminal shows startup and application logs. If you disconnect while paused, the process can continue. To abort before a cleanup or write, stop just the temporary client **while still paused** with `docker stop mtn-debug-airflow` or `docker stop mtn-debug-driver`. Each client is removed on exit. The host attach ports are loopback-only. Airflow uses 5678, the independent Spark profile uses 5679, and the combined profile forwards the Kubernetes driver to 5680.
 
 ## 1. Config it
 

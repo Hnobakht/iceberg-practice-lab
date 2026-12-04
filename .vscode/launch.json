@@ -2,6 +2,34 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "MTN DAG + Spark",
+      "type": "debugpy",
+      "request": "attach",
+      "preLaunchTask": "Start MTN DAG",
+      "postDebugTask": "Stop MTN DAG",
+      "connect": { "host": "127.0.0.1", "port": 5678 },
+      "redirectOutput": true,
+      "pathMappings": [
+        { "localRoot": "${workspaceFolder}/airflow/mtn-airflow", "remoteRoot": "/opt/mtn-airflow" }
+      ],
+      "serverReadyAction": {
+        "pattern": "MTN Spark debugger ready on port (5680)",
+        "action": "startDebugging",
+        "name": "MTN Spark driver (DAG run)",
+        "killOnServerStop": true
+      }
+    },
+    {
+      "name": "MTN Spark driver (DAG run)",
+      "type": "debugpy",
+      "request": "attach",
+      "presentation": { "hidden": true },
+      "connect": { "host": "127.0.0.1", "port": 5680 },
+      "pathMappings": [
+        { "localRoot": "${workspaceFolder}/spark/mtn-spark", "remoteRoot": "/opt/mtn-spark" }
+      ]
+    },
+    {
       "name": "MTN Airflow task",
       "type": "debugpy",
       "request": "attach",

@@ -19,6 +19,20 @@
   },
   "tasks": [
     {
+      "label": "Start MTN DAG",
+      "type": "process",
+      "command": "bash",
+      "isBackground": true,
+      "args": [".vscode/start-debug.sh", "dag", "${input:mtnDag}"]
+    },
+    {
+      "label": "Stop MTN DAG",
+      "type": "process",
+      "command": "bash",
+      "args": [".vscode/start-dag-debug.sh", "--stop"],
+      "problemMatcher": []
+    },
+    {
       "label": "Start MTN Airflow task",
       "type": "process",
       "command": "bash",

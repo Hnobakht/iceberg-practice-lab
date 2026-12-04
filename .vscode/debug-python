@@ -22,4 +22,7 @@ if os.path.basename(sys.argv[0]) == "airflow":
     if Variable.get("ingestion_settings", default_var=None) is None:
         os.environ["AIRFLOW_VAR_INGESTION_SETTINGS"] = "{}"
 
+    if os.environ.get("MTN_DAG_DEBUG_DIR"):
+        runpy.run_path("/opt/lab-dag-debug.py")["install"]()
+
 runpy.run_path(sys.argv[0], run_name="__main__")

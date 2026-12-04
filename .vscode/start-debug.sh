@@ -13,6 +13,9 @@ case "$1" in
       airflow-cli python -Xfrozen_modules=off /opt/debug-python /home/airflow/.local/bin/airflow \
       tasks test -B mtn-airflow "$dag_id" "$task_id"
     ;;
+  dag)
+    exec bash .vscode/start-dag-debug.sh "${2:?DAG ID required}"
+    ;;
   spark)
     shift
     if (( $# == 0 )); then
@@ -27,5 +30,5 @@ case "$1" in
       --conf spark.pyspark.driver.python=/opt/debug-python --total-executor-cores 1 \
       /opt/mtn-spark/entrypoint/spark_controller.py "$@"
     ;;
-  *) echo "Expected airflow or spark" >&2; exit 2 ;;
+  *) echo "Expected airflow, dag or spark" >&2; exit 2 ;;
 esac

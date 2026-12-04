@@ -1,9 +1,10 @@
 # Debug MTN Airflow and Spark with VS Code and K3s
 
-Choose the process that owns the breakpoint. The first two workflows work with the checked-in F5 profiles. Use the third to see Kubernetes scheduling, driver logs, and executor pods.
+Use **MTN DAG + Spark** to follow one ingestion run from Airflow into the Spark driver and back. The other profiles let you debug a single task or submit the controller independently.
 
 | What you want to inspect | Start here | Where to watch |
 |---|---|---|
+| An entire MTN ingestion DAG and the K3s driver it submits | [One F5 for the DAG and driver](#one-f5-for-the-dag-and-driver) | VS Code Call Stack, debug task terminal and K3s pods |
 | A Python task, its arguments, or its PostgreSQL ledger calls | Step 2, **MTN Airflow task** | VS Code and the Airflow CLI task terminal |
 | The Spark controller, transformations, or Iceberg write on the running standalone cluster | Step 3, **MTN Spark driver** | VS Code and the standalone Spark master UI |
 | The same controller inside a K3s driver pod | Steps 4–8, direct lab submission | Airflow scheduler's `kubectl`, driver and executor logs, Spark application UI |
@@ -20,19 +21,52 @@ k()  { dc exec -T airflow-scheduler kubectl "$@"; }
 dc ps
 k get nodes -o wide
 k get pods -n kube-system -o wide
+k get endpoints -n kube-system kube-dns
 k get pods -A -l spark-role=driver -L spark-app-selector
 ```
 
-Expect a `Ready` node. An empty driver list is normal before a Kubernetes submission. The two F5 profiles start temporary Docker clients and reuse the running services. Neither creates Kubernetes pods. Profile definitions, the commands they run, and source mappings are in [launch.json](launch.json), [tasks.json](tasks.json), and [start-debug.sh](start-debug.sh).
+Expect a `Ready` node. An empty driver list is normal before a Kubernetes submission. All F5 profiles reuse the running services. **MTN DAG + Spark** creates a driver pod when the selected DAG submits a batch. Profile definitions, the commands they run, and source mappings are in [launch.json](launch.json), [tasks.json](tasks.json), and [start-debug.sh](start-debug.sh).
 
-For the K3s workflows, also look for CoreDNS `1/1 Running`. If it is still `ContainerCreating`, start with the cluster events in step 4. You can use steps 2 and 3 while investigating K3s.
+For the K3s workflows, check that `kube-dns` lists a ready endpoint on port 53. After a Compose restart, a CoreDNS pod can still show `Running` on an old `NotReady` node while the service has no endpoints. If that happens, run `k rollout restart -n kube-system deployment/coredns` and check the endpoints again. If the new pod stays `ContainerCreating`, inspect its events in step 4. You can use steps 2 and 3 while investigating K3s.
+
+## One F5 for the DAG and driver
+
+1. Open the lab workspace on the Linux Docker host. Check the services and CoreDNS with the commands above. For HCBS, verify the [SSH gateway](#verify-the-hcbs-ssh-gateway). Choose a lab ingestion DAG with an initialized PostgreSQL ledger, its Airflow connection, an `ingestion_cutover_<SOURCE_NAME>` variable with a timezone, and eligible input. Use a target you intend to write to. This workflow can stage files, append to Iceberg, write receipts and clean up HDFS.
+2. In the Airflow checkout, set a breakpoint in `recover_pending_cleanup_task` and another on `self.submit_with_args(args, context)` inside `IdempotentSparkSubmitOperator.submit_batch`. In the Spark checkout, set a breakpoint on `args = parse_args(argv)` in **entrypoint/spark_controller.py** and one inside the engine method you want to inspect. To see control return to Airflow, add a breakpoint inside `validate_commit_task`. [Airflow operator](../airflow/mtn-airflow/airflow_utils/operators.py) · [Airflow tasks](../airflow/mtn-airflow/airflow_utils/tasks.py) · [Spark entrypoint](../spark/mtn-spark/entrypoint/spark_controller.py)
+3. Select **Run and Debug → MTN DAG + Spark**, press **F5** once to launch, and enter the DAG ID, for example `TZ_HCBS_FILE_SRC_DATA`. The launcher runs `airflow dags test` in one temporary CLI container. Tasks run in dependency order with real XComs and lab connections. The launcher marks `CONTINUE_INGESTION` successful to keep a self-triggering DAG within one run.
+4. At the submit breakpoint, inspect `args` and choose **Continue**. The existing operator starts the real `spark-submit` and waits. The lab supplies its Spark 3.5.8 client and image, K3s service account, read-only Spark checkout and Iceberg JAR, and local HDFS/Hive settings. It uses one executor. On first launch it caches the matching submit client under `custom_ignore/`. If K3s lacks the Spark image, the launcher imports it from host Docker. See [image preparation](#cache-the-lab-images-once-on-the-docker-host) for the images needed after a volume reset.
+5. When the driver is listening, VS Code opens **MTN Spark driver (DAG run)** automatically. Select that session in **Call Stack** to inspect `main`, then continue or step into the engine. Airflow waits while the driver is paused. Continue the driver to completion to reach downstream Airflow breakpoints. For this profile, the first actual submission through the MTN ingestion operator gets a Spark debug session. A skipped load or an already committed batch can complete without creating a driver. Executor-side Python UDFs run in separate processes.
+6. To end early, select the **MTN DAG + Spark** parent session and stop it. The launcher stops its temporary client, closes the port forward and removes its unfinished driver. If VS Code closes during startup, run `bash .vscode/start-dag-debug.sh --stop` from the lab root. Completed writes persist. Run one combined session at a time and keep host ports 5678 and 5680 free.
+
+**Check the HCBS cutover before first use.** Discovery compares each file's modification time with this boundary. If the first command prints `__missing__`, enter the earliest modification timestamp you intend to ingest, including its timezone. This setting also applies to scheduled runs of this DAG.
+
+```bash
+dc exec -T airflow-worker airflow variables get ingestion_cutover_TZ_HCBS_FILE_SRC_DATA --default __missing__
+# Only when the variable is missing:
+read -rp 'Earliest intended source timestamp (ISO 8601 with timezone): ' cutover
+dc exec -T airflow-worker airflow variables set ingestion_cutover_TZ_HCBS_FILE_SRC_DATA "$cutover"
+```
+
+**Watch the handoff in K3s.** With the `dc` and `k` functions from step 1, run the watch in a second terminal before continuing the operator. Look for a new pod when the operator submits. Completed pods from previous runs may also appear. Copy the new driver's name into the commands below. Executor pods appear after the controller creates its Spark session.
+
+```bash
+k get pods -n default -l mtn-debug-run -L mtn-debug-run -w
+# In another terminal with the same shell functions:
+read -rp 'Driver pod name from the watch: ' driver
+k describe pod -n default "$driver"
+k logs -n default "$driver" --tail=40
+app=$(k get pod -n default "$driver" -o jsonpath='{.metadata.labels.spark-app-selector}')
+k get pods -n default -l "spark-app-selector=$app" -L spark-role -w
+```
+
+If the Spark session does not appear, check the **Start MTN DAG** terminal for the upstream task result, then inspect the driver's events and logs. The driver prints `MTN debugger ready` before running the controller. The Airflow debug console prints `MTN Spark debugger ready on port 5680` when the forward is ready. The remaining Kubernetes sections include commands for manual submissions and scheduler-launched runs.
 
 ## 2. Break inside an Airflow task
 
 1. Open **MTN Airflow → airflow_utils → tasks.py**. Set a breakpoint on `service = IngestionService(spec)` inside `recover_pending_cleanup_task`. [Task source](../airflow/mtn-airflow/airflow_utils/tasks.py)
 2. Select **Run and Debug → MTN Airflow task**, press **F5**, and enter the DAG ID followed by the task ID. For this breakpoint, accept `sample-json` and `RECOVER_PENDING_CLEANUP`. The client runs `airflow tasks test -B mtn-airflow <dag-id> <task-id>`. Allow time for bundle parsing. VS Code attaches on localhost port 5678.
 3. Inspect `spec` in **Variables**. Use **F10** to step over service construction or **F11** at `service.recover_pending_cleanup()` to follow the ledger lookup. If the ledger returns zero batches, the loop body is skipped. Continuing with pending committed batches can remove their HDFS staging and update PostgreSQL.
-4. To debug a different callable, list the DAG’s tasks with the command below and enter the fully qualified ID at the task prompt (for example, `LOAD_TO_HDFS.PREPARE_BATCH`). Set a breakpoint inside that callable. Tasks such as `LOAD_TO_ICEBERG` require an upstream batch ID in XCom and a matching ledger state. Follow a full lab DAG run in step 5 for those dependencies.
+4. To debug a different callable, list the DAG’s tasks with the command below and enter the fully qualified ID at the task prompt (for example, `LOAD_TO_HDFS.PREPARE_BATCH`). Set a breakpoint inside that callable. Tasks such as `LOAD_TO_ICEBERG` require an upstream batch ID in XCom and a matching ledger state. Use **MTN DAG + Spark** for those dependencies.
 
 ```bash
 dc exec -T airflow-worker airflow tasks list -B mtn-airflow sample-json
