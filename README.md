@@ -26,6 +26,19 @@ docker compose -f docker-compose.yaml -f docker-compose.mtn.yaml up -d
 
 The standalone Spark services include `engine/` and `suit/` from the checkout on `PYTHONPATH`. For Spark on K3s, driver and executor pods need their own mount to access the checkout from the node. Before triggering an MTN ingestion DAG locally, configure its Airflow connections and variables, use lab storage endpoints and test data, and configure a compatible Spark image. The MTN development configuration references internal services.
 
+### HCBS source files and the SSH gateway
+
+HCBS tasks connect over SSH to the Compose service `mtn-gateway`. The gateway sees the host's `spark/data/` directory read-only at `/mnt/sftp/HCBS/`. For the `TZ_HCBS_FILE_SRC_DATA` DAG, place input files under `spark/data/TZ_HCBS_FILE_SRC_DATA/`. The gateway runs the Hadoop client against the lab NameNode at `hdfs://hdfs-namenode:9000`.
+
+With HDFS and Airflow already running, start the gateway from the lab root. The overlay requires the image `bigdata-local-mtn-gateway:latest` in host Docker.
+
+```bash
+dc() { docker compose -f docker-compose.yaml -f docker-compose.mtn.yaml "$@"; }
+dc up -d --no-deps mtn-gateway
+```
+
+In Airflow **Admin → Connections**, create or update `ssh_sftp`. Select type **SSH**, host `mtn-gateway`, port `22`, and login `lab`. For the local lab image, enter `lab` in both **Login** and **Password**. Airflow reaches the gateway on the Compose network. Verify authentication and both filesystem paths before running a transfer. [Gateway checks](.vscode/DEBUGGING.md#verify-the-hcbs-ssh-gateway)
+
 ### Debug MTN with VS Code
 
 Open `iceberg-practice-lab.code-workspace` (or the lab root folder) on the machine running Docker and install Microsoft's **Python Debugger** extension (`ms-python.debugpy`). Each F5 profile starts one temporary Compose client with the two existing Compose files and `--no-deps`. The client mounts the extension's debugger read-only and waits for VS Code before executing the first application line. The running services and database are reused.

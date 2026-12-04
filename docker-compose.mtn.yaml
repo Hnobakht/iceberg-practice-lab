@@ -31,6 +31,15 @@ x-mtn-spark: &mtn-spark
     PYTHONPATH: /opt/mtn-spark/engine:/opt/mtn-spark/suit
 
 services:
+  mtn-gateway:
+    image: bigdata-local-mtn-gateway:latest
+    pull_policy: never
+    restart: unless-stopped
+    networks:
+      - bigdata
+    volumes:
+      - ./spark/data:/mnt/sftp/HCBS:ro
+      - ./configs/hadoop-client:/opt/hadoop/etc/hadoop:ro
   airflow-apiserver: *mtn-airflow
   airflow-scheduler: *mtn-airflow
   airflow-dag-processor: *mtn-airflow

@@ -40,6 +40,28 @@ dc exec -T airflow-worker airflow tasks list -B mtn-airflow sample-json
 
 In a scheduled run, the Celery worker executes this Python operator. The F5 client executes the single task in-process using the same DAG arguments and connections. It supplies an empty JSON object if `ingestion_settings` is absent because the callable expects a mapping. This fallback applies only to the debug client.
 
+### Verify the HCBS SSH gateway
+
+Run these checks from the lab root after the [gateway setup](../README.md#hcbs-source-files-and-the-ssh-gateway).
+
+**1. Test the saved Airflow connection from the worker.** The native Airflow CLI resolves the UI-created connection and the SSH provider opens an SSH session and requests `pwd`. The environment override enables connection testing for this invocation only.
+
+```bash
+dc exec -T \
+  -e AIRFLOW__CORE__TEST_CONNECTION=Enabled airflow-worker airflow connections test ssh_sftp
+```
+
+Look for **Connection success!** Airflow 3.2.2 can print **Connection failed!** and still exit with status zero. If it prints **Authentication failed**, edit `ssh_sftp` under **Admin → Connections**. For the local lab gateway, set type `SSH`, host `mtn-gateway`, port `22`, **Login** `lab`, and **Password** `lab`. Save and repeat the test. A standalone Python process launched with `docker exec` in this worker uses only the environment-variable secrets backend, so calling `SSHHook` there can report a missing ID even when the connection exists in the UI.
+
+**2. Check the source mount and HDFS access as the gateway login user.** These commands run directly inside the gateway and list the two locations the transfer task uses.
+
+```bash
+dc exec -T -u lab mtn-gateway ls /mnt/sftp/HCBS/TZ_HCBS_FILE_SRC_DATA
+dc exec -T -u lab mtn-gateway hdfs dfs -ls /
+```
+
+Expect the HCBS source filenames from the first command and an HDFS directory listing from the second. Once both listings and SSH authentication succeed, choose DAG `TZ_HCBS_FILE_SRC_DATA` and task `LOAD_TO_HDFS.DISCOVER_FILES` in the F5 prompts to debug discovery. File eligibility depends on the source cutover, age and filename settings.
+
 ## 3. Break inside a real standalone Spark driver
 
 1. Open **MTN Spark → entrypoint → spark_controller.py**. Set one breakpoint on `args = parse_args(argv)` in `main` and another on `receipt = IngestionService(spark, config).run(`. There is another file named `spark_controller.py` under `engine/`. The profile submits the **entrypoint** copy. [Controller source](../spark/mtn-spark/entrypoint/spark_controller.py)
