@@ -226,4 +226,7 @@ custom_ignore/*
 
 # Data
 spark/data/*
+!spark/data/TZ_HCBS_FILE_SRC_DATA/
+spark/data/TZ_HCBS_FILE_SRC_DATA/*
+!spark/data/TZ_HCBS_FILE_SRC_DATA/.generate_test_data.py
 !spark/data/note.md
