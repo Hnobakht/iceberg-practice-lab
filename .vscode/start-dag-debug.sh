@@ -69,4 +69,5 @@ dc run --rm --no-deps -T --name "$container" \
   -v "$client_cache:/opt/lab-spark:ro" \
   -e "MTN_DAG_DEBUG_DIR=$node_dir" -e "MTN_DAG_DEBUG_IMAGE=$image" \
   airflow-cli python -Xfrozen_modules=off /opt/debug-python /home/airflow/.local/bin/airflow \
-  dags test -B mtn-airflow --mark-success-pattern '^CONTINUE_INGESTION$' "$dag_id"
+  dags test -B mtn-airflow "$dag_id"
+  # dags test -B mtn-airflow --mark-success-pattern '^CONTINUE_INGESTION$' "$dag_id"
